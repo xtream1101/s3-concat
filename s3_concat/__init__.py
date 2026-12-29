@@ -20,12 +20,16 @@ class S3Concat:
         s3_client_kwargs=None,
         s3_client=None,
         delimiter=None,
+        kms_key_id=None,
     ):
         self.target_bucket = bucket
         self.source_bucket = source_bucket or bucket
         self.key = key
         self.min_file_size = _convert_to_bytes(min_file_size)
         self.content_type = content_type
+        if kms_key_id is not None and not kms_key_id.strip():
+            raise ValueError("kms_key_id cannot be empty")
+        self.kms_key_id = kms_key_id
         self.all_files = []
         self.s3 = s3_client or _create_s3_client(
             session, s3_client_kwargs=s3_client_kwargs
@@ -47,6 +51,7 @@ class S3Concat:
                 add_part_number=self.min_file_size is not None,
                 content_type=self.content_type,
                 delimiter=self.delimiter,
+                kms_key_id=self.kms_key_id,
             )
             return upload_resp.result_filepath
 

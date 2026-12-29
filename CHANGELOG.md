@@ -1,5 +1,9 @@
 # Change log
 
+### Unreleased
+
+- Added optional SSE-KMS output encryption with `kms_key_id` or `--kms-key-id`. [issue #6](https://github.com/xtream1101/s3-concat/issues/6)
+
 ### 0.3.0
 
 - Added `source_bucket` argument to copy files from another bucket. [issue #20](https://github.com/xtream1101/s3-concat/issues/20)

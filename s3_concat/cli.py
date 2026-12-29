@@ -52,6 +52,10 @@ def cli():
         default=None,
     )
     parser.add_argument(
+        "--kms-key-id",
+        help="KMS key ID, ARN or alias for SSE-KMS encryption of the output files",
+    )
+    parser.add_argument(
         "--main-threads",
         type=int,
         help=(
@@ -77,6 +81,7 @@ def cli():
         args.filesize,
         source_bucket=args.source_bucket,
         delimiter=args.delimiter,
+        kms_key_id=args.kms_key_id,
     )
     job.add_files(args.folder)
     job.concat(

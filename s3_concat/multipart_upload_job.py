@@ -17,6 +17,7 @@ class MultipartUploadJob:
         add_part_number=True,
         content_type="application/octet-stream",
         delimiter=None,
+        kms_key_id=None,
     ):
         # s3 cannot be a class var because the Pool cannot pickle it
         # threading support comming soon
@@ -26,6 +27,12 @@ class MultipartUploadJob:
         self.content_type = content_type
         self.small_parts_threads = small_parts_threads
         self.delimiter = delimiter
+        self.encryption_args = {}
+        if kms_key_id is not None:
+            self.encryption_args = {
+                "ServerSideEncryption": "aws:kms",
+                "SSEKMSKeyId": kms_key_id,
+            }
 
         if add_part_number:
             if "." in result_filepath.split("/")[-1]:
@@ -43,7 +50,10 @@ class MultipartUploadJob:
             # Perform a simple S3 copy since there is just a single file
             source = {"Bucket": self.source_bucket, "Key": self.parts_list[0][0]}
             resp = s3.copy_object(
-                Bucket=self.target_bucket, CopySource=source, Key=self.result_filepath
+                Bucket=self.target_bucket,
+                CopySource=source,
+                Key=self.result_filepath,
+                **self.encryption_args,
             )
             msg = "Copied single file to {}".format(self.result_filepath)
             if logger.getEffectiveLevel() == logging.DEBUG:
@@ -61,6 +71,7 @@ class MultipartUploadJob:
             Bucket=self.target_bucket,
             Key=self.result_filepath,
             ContentType=self.content_type,
+            **self.encryption_args,
         )
         msg = "Started multipart upload for {}".format(self.result_filepath)
         if logger.getEffectiveLevel() == logging.DEBUG:

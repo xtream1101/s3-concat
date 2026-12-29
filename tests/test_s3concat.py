@@ -3,6 +3,7 @@ import pytest
 from moto import mock_aws
 
 from s3_concat import S3Concat
+from s3_concat.cli import cli
 
 
 ###
@@ -196,3 +197,66 @@ def test_different_buckets():
     )
 
     assert concat_output == "Thing1\nThing2\n"
+
+
+@pytest.mark.parametrize("kms_key_id", [None, "alias/concat-output"])
+@mock_aws
+def test_kms_key_for_copy_and_multipart_upload(kms_key_id):
+    s3 = boto3.client("s3")
+    s3.create_bucket(Bucket="input-bucket")
+    s3.create_bucket(Bucket="output-bucket")
+    job = S3Concat(
+        "output-bucket",
+        "combined.txt",
+        "4B",
+        source_bucket="input-bucket",
+        s3_client=s3,
+        kms_key_id=kms_key_id,
+    )
+    # The first file is copied on its own, the other two form a multipart upload.
+    for key, body in [("a", b"large"), ("b", b"b"), ("c", b"c")]:
+        s3.put_object(Bucket="input-bucket", Key=key, Body=body)
+        job.add_file(key)
+
+    job.concat(main_threads=2)
+
+    for key, body in [("combined-1.txt", b"large"), ("combined-2.txt", b"bc")]:
+        result = s3.get_object(Bucket="output-bucket", Key=key)
+        assert result["Body"].read() == body
+        assert result.get("SSEKMSKeyId") == kms_key_id
+        if kms_key_id is not None:
+            assert result["ServerSideEncryption"] == "aws:kms"
+        else:
+            assert result.get("ServerSideEncryption") != "aws:kms"
+
+
+def test_empty_kms_key_id():
+    with pytest.raises(ValueError, match="kms_key_id"):
+        S3Concat("my-bucket", "combined.txt", None, kms_key_id=" ")
+
+
+@mock_aws
+def test_cli_kms_key_id(monkeypatch):
+    s3 = boto3.client("s3")
+    s3.create_bucket(Bucket="my-bucket")
+    s3.put_object(Bucket="my-bucket", Key="input/a", Body=b"a")
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "s3-concat",
+            "--bucket",
+            "my-bucket",
+            "--folder",
+            "input/",
+            "--output",
+            "combined.txt",
+            "--kms-key-id",
+            "alias/concat-output",
+        ],
+    )
+
+    cli()
+
+    result = s3.head_object(Bucket="my-bucket", Key="combined.txt")
+    assert result["ServerSideEncryption"] == "aws:kms"
+    assert result["SSEKMSKeyId"] == "alias/concat-output"
